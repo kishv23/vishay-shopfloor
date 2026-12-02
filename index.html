@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShopFloor MES — Winding, Scan & Traceability Console</title>
+<meta name="description" content="Offline-first manufacturing execution console for a film-capacitor shop floor: IndexedDB, camera QR scanning, SheetJS Excel BOM import, QR-label printing and an offline sync outbox.">
+<meta name="theme-color" content="#0a0f0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<!-- optional capability libraries (progressive enhancement) -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <div class="brand">
+      <div class="logo">▣</div>
+      <div><h1>ShopFloor MES</h1><p>Winding · Scan · Traceability — offline-first console</p></div>
+    </div>
+    <span class="pill">IndexedDB · PWA</span>
+    <span class="libnote" id="libNote"></span>
+    <div class="spacer"></div>
+    <button class="btn sm" id="resetBtn">↺ Reset demo</button>
+  </div>
+  <nav>
+    <button class="tab active" data-s="dash">▦ Dashboard</button>
+    <button class="tab" data-s="winding">✚ Winding Run</button>
+    <button class="tab" data-s="scan">▣ Scan</button>
+    <button class="tab" data-s="inventory">▤ Inventory</button>
+    <button class="tab" data-s="labels">⬚ Labels</button>
+    <button class="tab" data-s="outbox">⇅ Sync Outbox</button>
+  </nav>
+</header>
+<div class="wrap">
+
+  <!-- DASHBOARD -->
+  <section id="dash" class="active">
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="kpi"><div class="bar" style="background:var(--accent)"></div><div class="label">Drums</div><div class="val" id="d_drums">—</div></div>
+      <div class="kpi"><div class="bar" style="background:var(--ok)"></div><div class="label">Placed</div><div class="val" id="d_placed">—</div></div>
+      <div class="kpi"><div class="bar" style="background:var(--info)"></div><div class="label">Winding runs</div><div class="val" id="d_runs">—</div></div>
+      <div class="kpi"><div class="bar" style="background:var(--warn)"></div><div class="label">Pending sync</div><div class="val" id="d_pending">—</div></div>
+    </div>
+    <div class="card" style="margin-bottom:14px"><h3>Recent activity</h3><p class="hint">events captured on this device (IndexedDB) — these sync to the data platform</p><div id="d_activity"></div></div>
+    <div class="card"><h3>Local store</h3><p class="hint tiny" id="d_storage" style="margin:0"></p></div>
+  </section>
+
+  <!-- WINDING -->
+  <section id="winding">
+    <h2 class="sec">Winding-run wizard</h2>
+    <p class="sub">Capture a winding run end to end: identify the order/RA, import the RA bill-of-materials from the SAP export, let the tension setpoint be looked up, and record the run — appending events to the sync outbox.</p>
+    <div class="card"><div id="wizBody"></div></div>
+  </section>
+
+  <!-- SCAN -->
+  <section id="scan">
+    <h2 class="sec">Scan console</h2>
+    <p class="sub">Scan a drum QR to pull it up and place it into a grid cell. Uses the camera where available (needs HTTPS + permission), or decode a photo, or type the code — all three paths work.</p>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Scanner</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <button class="btn" id="scanCamBtn">▶ Start camera</button>
+          <label class="btn" for="scanFile">⬆ Decode image</label>
+          <input type="file" id="scanFile" accept="image/*" style="display:none">
+        </div>
+        <video id="scanVideo" playsinline muted></video>
+        <canvas id="scanCanvas" style="display:none"></canvas>
+        <div class="field" style="margin-top:12px"><label>Manual entry</label>
+          <div style="display:flex;gap:8px"><input id="scanManual" placeholder="e.g. D101"><button class="btn primary" id="scanManualBtn">Go</button></div>
+        </div>
+      </div>
+      <div class="card"><h3>Result</h3><div id="scanResult"><span class="tiny">Scan or enter a drum id.</span></div></div>
+    </div>
+  </section>
+
+  <!-- INVENTORY -->
+  <section id="inventory">
+    <h2 class="sec">Drum inventory <span class="pill" id="invCount" style="margin-left:8px">—</span></h2>
+    <p class="sub">Everything on this device, straight from IndexedDB. Search across id, order, RA, film and department; place unplaced drums into the next free cell.</p>
+    <div class="field" style="max-width:360px"><input id="invSearch" placeholder="Search drums…"></div>
+    <div class="card"><div class="scroll"><div id="invTable"></div></div></div>
+  </section>
+
+  <!-- LABELS -->
+  <section id="labels">
+    <h2 class="sec">Serial &amp; QR label generator</h2>
+    <p class="sub">Generate Datamatrix-style serials for a drum, render printable QR labels on canvas, and save each to the device. Print works on the deployed site.</p>
+    <div class="card">
+      <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+        <div class="field" style="margin:0;min-width:180px"><label>Drum</label><select id="lblDrum"></select></div>
+        <div class="field" style="margin:0;width:110px"><label>Count</label><input id="lblQty" type="number" value="6" min="1" max="24"></div>
+        <button class="btn primary" id="lblGen">Generate</button>
+        <button class="btn" id="lblPrint">🖨 Print</button>
+      </div>
+      <div class="label-sheet" id="lblSheet"></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Recent serials</h3><div id="lblRecent"></div></div>
+  </section>
+
+  <!-- OUTBOX -->
+  <section id="outbox">
+    <h2 class="sec">Sync outbox <span class="net" id="ob_net" style="margin-left:8px">—</span></h2>
+    <p class="sub">Offline-first: every action appends an event here first and works with no network. When you sync, the queue flushes to the data platform — the same event types TraceGraph folds. Nothing is lost if the line drops.</p>
+    <div class="grid g3" style="margin-bottom:16px">
+      <div class="kpi"><div class="bar" style="background:var(--warn)"></div><div class="label">Pending</div><div class="val" id="ob_pending">—</div></div>
+      <div class="kpi"><div class="bar" style="background:var(--ok)"></div><div class="label">Synced</div><div class="val" id="ob_synced">—</div></div>
+      <div class="kpi"><div class="bar" style="background:var(--info)"></div><div class="label">Total events</div><div class="val" id="ob_total">—</div></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-bottom:14px">
+      <button class="btn primary" id="obSync">⇅ Sync now</button>
+      <button class="btn" id="obOffline">Simulate offline</button>
+    </div>
+    <div class="card"><div class="scroll"><div id="obTable"></div></div></div>
+  </section>
+
+</div>
+<div id="toasts"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
