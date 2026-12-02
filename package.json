@@ -1,0 +1,11 @@
+{
+  "name": "shopfloor-mes",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-first manufacturing execution console for a film-capacitor shop floor — IndexedDB, camera QR scanning, SheetJS Excel BOM import, QR-label printing and an offline sync outbox.",
+  "type": "module",
+  "scripts": { "dev": "npx serve -l 3000 .", "start": "npx serve .", "test": "node --test" },
+  "keywords": ["javascript","indexeddb","pwa","offline-first","qr","sheetjs","mes","manufacturing"],
+  "author": "Kishorekumar",
+  "license": "MIT"
+}
